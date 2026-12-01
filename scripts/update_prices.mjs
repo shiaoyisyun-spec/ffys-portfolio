@@ -1,0 +1,99 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { chromium } from 'playwright';
+
+const ROOT_DIR = process.cwd();
+const TARGET_HTML = path.join(ROOT_DIR, 'index.html');
+
+if (!fs.existsSync(TARGET_HTML)) {
+  throw new Error('找不到 index.html，请确认已将导出的 HTML 重命名为 index.html 并放在仓库根目录。');
+}
+
+// 启动本地静态服务器，避免 file:// 协议下的浏览器限制
+const server = http.createServer((req, res) => {
+  const urlPath = (req.url || '/').split('?')[0];
+  if (urlPath === '/' || urlPath === '/index.html') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    fs.createReadStream(TARGET_HTML).pipe(res);
+    return;
+  }
+  res.writeHead(404);
+  res.end('Not found');
+});
+
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+const { port } = server.address();
+const pageUrl = `http://127.0.0.1:${port}/index.html`;
+
+const browser = await chromium.launch({ headless: true });
+try {
+  const context = await browser.newContext({ acceptDownloads: true });
+  const page = await context.newPage();
+
+  console.log(`正在打开页面: ${pageUrl}`);
+  await page.goto(pageUrl, { waitUntil: 'domcontentloaded', timeout: 120_000 });
+  await page.waitForSelector('#openPriceUpdateBtn', { state: 'visible', timeout: 60_000 });
+
+  // 1. 打开「更新收盤價」弹窗
+  await page.click('#openPriceUpdateBtn');
+  await page.waitForSelector('#priceModal:not(.hidden)', { timeout: 30_000 });
+
+  // 确保全选所有标的
+  const selectAll = page.locator('#priceSelectAllHead');
+  if (await selectAll.isVisible()) {
+    const isChecked = await selectAll.isChecked();
+    if (!isChecked) {
+      await selectAll.check();
+    }
+  }
+
+  // 2. 点击「開始抓取」并等待抓取完成（按钮恢复可点击）
+  console.log('开始抓取最新收盘价...');
+  await page.click('#fetchPricesBtn');
+  await page.waitForFunction(
+    () => {
+      const btn = document.getElementById('fetchPricesBtn');
+      return btn && !btn.disabled;
+    },
+    null,
+    { timeout: 600_000, polling: 2000 }
+  );
+
+  const statusText = await page.locator('#priceStatus').innerText().catch(() => '');
+  console.log(`抓取状态: ${statusText}`);
+
+  // 3. 若有可写入的数据，点击「確認寫入並重算」并等待健康检查与弹窗关闭
+  const applyBtn = page.locator('#applyPricesBtn');
+  if (await applyBtn.isEnabled()) {
+    console.log('正在写入数据并执行健康检查与重算...');
+    await applyBtn.click();
+    await page.waitForSelector('#priceModal.hidden', { timeout: 180_000 });
+    await page.waitForTimeout(2000);
+  } else {
+    console.log('本次无新增可写入数据，关闭弹窗。');
+    await page.click('#closePriceModalBtn');
+    await page.waitForSelector('#priceModal.hidden', { timeout: 30_000 });
+  }
+
+  // 4. 触发「儲存檔案」并覆盖原 index.html
+  console.log('正在导出更新后的 HTML...');
+  const [download] = await Promise.all([
+    page.waitForEvent('download', { timeout: 120_000 }),
+    page.click('#exportHtmlBtn'),
+  ]);
+
+  const tempPath = path.join(ROOT_DIR, 'index.html.tmp');
+  await download.saveAs(tempPath);
+
+  const stat = fs.statSync(tempPath);
+  if (stat.size < 1024 * 1024) {
+    throw new Error(`导出的 HTML 文件异常过小 (${stat.size} bytes)，已取消覆盖。`);
+  }
+
+  fs.renameSync(tempPath, TARGET_HTML);
+  console.log(`已成功原址覆盖 index.html（大小: ${(stat.size / 1024 / 1024).toFixed(2)} MB）`);
+} finally {
+  await browser.close();
+  server.close();
+}
