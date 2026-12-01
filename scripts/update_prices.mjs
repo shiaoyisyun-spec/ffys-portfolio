@@ -48,20 +48,33 @@ try {
     }
   }
 
-  // 2. 点击「開始抓取」并等待抓取完成（按钮恢复可点击）
+  // 2. 点击「開始抓取」并持续输出进度，最长等待 20 分钟
   console.log('开始抓取最新收盘价...');
   await page.click('#fetchPricesBtn');
-  await page.waitForFunction(
-    () => {
-      const btn = document.getElementById('fetchPricesBtn');
-      return btn && !btn.disabled;
-    },
-    null,
-    { timeout: 600_000, polling: 2000 }
-  );
 
-  const statusText = await page.locator('#priceStatus').innerText().catch(() => '');
-  console.log(`抓取状态: ${statusText}`);
+  const deadline = Date.now() + 20 * 60_000;
+  let lastStatus = '';
+  while (Date.now() < deadline) {
+    const done = await page.evaluate(() => {
+      const btn = document.getElementById('fetchPricesBtn');
+      return Boolean(btn && !btn.disabled);
+    });
+    const curStatus = await page.locator('#priceStatus').innerText().catch(() => '');
+    if (curStatus && curStatus !== lastStatus) {
+      console.log(`[进度] ${curStatus}`);
+      lastStatus = curStatus;
+    }
+    if (done) break;
+    await page.waitForTimeout(10_000);
+  }
+
+  const stillBusy = await page.evaluate(() => {
+    const btn = document.getElementById('fetchPricesBtn');
+    return !btn || btn.disabled;
+  });
+  if (stillBusy) {
+    throw new Error(`抓取超过 20 分钟仍未完成，最后状态: ${lastStatus}`);
+  }
 
   // 3. 若有可写入的数据，点击「確認寫入並重算」并等待健康检查与弹窗关闭
   const applyBtn = page.locator('#applyPricesBtn');
