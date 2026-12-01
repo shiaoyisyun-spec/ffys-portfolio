@@ -37,7 +37,7 @@ try {
 
   // 1. 打开「更新收盤價」弹窗
   await page.click('#openPriceUpdateBtn');
-  await page.waitForSelector('#priceModal:not(.hidden)', { timeout: 30_000 });
+  await page.waitForSelector('#priceModal', { state: 'visible', timeout: 30_000 });
 
   // 确保全选所有标的
   const selectAll = page.locator('#priceSelectAllHead');
@@ -81,12 +81,12 @@ try {
   if (await applyBtn.isEnabled()) {
     console.log('正在写入数据并执行健康检查与重算...');
     await applyBtn.click();
-    await page.waitForSelector('#priceModal.hidden', { timeout: 180_000 });
+    await page.waitForSelector('#priceModal', { state: 'hidden', timeout: 180_000 });
     await page.waitForTimeout(2000);
   } else {
     console.log('本次无新增可写入数据，关闭弹窗。');
     await page.click('#closePriceModalBtn');
-    await page.waitForSelector('#priceModal.hidden', { timeout: 30_000 });
+    await page.waitForSelector('#priceModal', { state: 'hidden', timeout: 30_000 });
   }
 
   // 4. 触发「儲存檔案」并覆盖原 index.html
