@@ -1,0 +1,43 @@
+name: Daily Closing Price Update
+
+on:
+  schedule:
+    # 周一至周五 台北时间 16:00 (UTC 08:00) 自动运行
+    - cron: '0 8 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-prices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save playwright
+          npx playwright install chromium
+
+      - name: Run price update and overwrite index.html
+        run: node scripts/update_prices.mjs
+
+      - name: Commit and push updated index.html
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet index.html; then
+            echo "index.html 无变化，跳过提交。"
+          else
+            git add index.html
+            git commit -m "chore: auto-update closing prices ($(date -u +'%Y-%m-%d'))"
+            git push
+          fi
