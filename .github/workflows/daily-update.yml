@@ -2,8 +2,9 @@ name: Daily Closing Price Update
 
 on:
   schedule:
-    # 周一至周五 台北时间 16:00 (UTC 08:00) 自动运行
-    - cron: '0 8 * * 1-5'
+    # 避开整点高峰期：周一至周五 台北时间 16:23 (UTC 08:23) 主任务 + 17:47 (UTC 09:47) 备用兜底
+    - cron: '23 8 * * 1-5'
+    - cron: '47 9 * * 1-5'
   workflow_dispatch:
 
 permissions:
@@ -17,20 +18,36 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Check if already updated today
+        id: check
+        run: |
+          TODAY_UTC=$(date -u +'%Y-%m-%d')
+          LAST_MSG=$(git log -1 --pretty=%s)
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$LAST_MSG" = "chore: auto-update closing prices ($TODAY_UTC)" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "今日 ($TODAY_UTC) 已完成自动更新，跳过本次备用执行。"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Setup Node.js
+        if: steps.check.outputs.skip != 'true'
         uses: actions/setup-node@v4
         with:
           node-version: '20'
 
       - name: Install Playwright and Chromium
+        if: steps.check.outputs.skip != 'true'
         run: |
           npm install --no-save playwright
           npx playwright install chromium
 
       - name: Run price update and overwrite index.html
+        if: steps.check.outputs.skip != 'true'
         run: node scripts/update_prices.mjs
 
       - name: Commit and push updated index.html
+        if: steps.check.outputs.skip != 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
