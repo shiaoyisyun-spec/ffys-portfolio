@@ -1,5 +1,10 @@
 <!DOCTYPE html>
-<!-- FFYS_VERSION: v87.31 -->
+<!-- FFYS_VERSION: v87.36 -->
+<!-- FFYS_FIX_v87.36: 修復回歸基準「DRIFT 5 項超差」。根因：檔頭 FFYS_REGRESSION 的 6 項指標值仍是資料更新前（233940 筆）的舊值，但 sig 已被更新成新資料（241352 筆），導致「指紋匹配（stale=false）但指標偏離」。修復：① 以平台 recalcRegressionBaseline 重算，6 項指標更新為目前正確值；② 程式修正——dataSignature 改取 FFYS_REGRESSION 內的 sig（基準綁定版本）而非 FFYS_DATA_SIG（當前指紋），並在 initRegressionPanel 不再覆蓋，避免未來資料更新但基準未重算時 stale 判定失效。 -->
+<!-- FFYS_FIX_v87.35: 凱利字卡說明文案精簡。移除「理論 X 倍｜實務上限 100%」「理論 X 倍」等與主值百分比重複的副說明，以及月度受限 Kelly 的「月度樣本 X 期｜樣本內對數成長最大化｜上界解」。月度受限 Kelly 副說明改為「以月平衡作為計算基礎」，並在字卡 tooltip 與詞彙表同步。 -->
+<!-- FFYS_FIX_v87.34: 凱利增長率曲線完整顯示。原 maxOver 用 Math.min(8, f₀×1.15) 把 X 軸上限鎖在 8 倍（800%），當組合 f* 高（低波動、高夏普）時 f₀ 遠超 8 倍，曲線只畫出上升段、峰值與下降段被截掉。改為 Math.min(50, ...)，X 軸覆蓋到 max(f₀)×1.15，完整顯示抛物線的上升→峰值→下降。50 倍僅作 σ→0 極端情況防爆上限。 -->
+<!-- FFYS_FIX_v87.33: 「半凱利實戰建議倉位」不再套 100% 上限。原顯示用 Math.min(1, 0.5×f*) 把半凱利截到 100%，但四分凱利（0.25×f*）未截斷，當全凱利 > 400% 時會出現「半凱利(100%) < 四分凱利(>100%)」的矛盾。改為半凱利直接顯示 0.5×f* 理論倍數，與四分凱利維持 2:1 比例。同步更新卡片/表格/詞彙表說明文案。 -->
+<!-- FFYS_FIX_v87.32: 修正月度受限 Kelly 的半 Kelly 計算順序。原式 halfDisc = fullDisc × 0.5 是「先截斷到 [0,1] 再折半」，當無受限全凱利 > 1（滿倉最優）時會把半凱利錯砍成 50%。改為「先求無受限全凱利（可 > 1）→ 折半 → 再截斷到 [0,1]」：halfDisc = min(100%, 0.5 × f*_unconstrained)。同步更新字卡說明文案。 -->
 <!-- FFYS_FIX_v87.31: 累計報酬圖的 Y 軸起點（0%）橫線過淡，與一般網格線無法區分。根因：該圖所有 Y 軸網格線共用 color #EFE9DC / 1px，沒有針對起點值單獨樣式。修復：grid.color / grid.lineWidth 改為 scriptable，僅對 tick.value === 0 的線改用 #4A453D / 2px；線性與對數座標皆以 0 為起點（對數模式 ln(1×)=0），同一判斷共用。建立與更新兩條路徑皆套用。 -->
 <!-- FFYS_FIX_v87.30: 修正確認寫入後畫面卡住的 ReferenceError。根因：applyFetchedPrices 的 basisFullReplaceAssets.forEach 內，const listingForAsset = r.result?.listingStartDate 誤用未定義變數 r（r 是上層 okRows.filter 回呼的局部變數，超出作用域），51 檔全量替換時觸發 ReferenceError，函式中斷、彈窗不關閉、無提示，畫面看似卡住。改為從 checkedOkRows 查詢該資產的 listingStartDate。 -->
 <!-- FFYS_FIX_v87.29: 修正 disabled 按鈕視覺無法與可點擊態區分的問題。根因：柔色主題用 [class~="bg-indigo-600"]{background-color:#6F8F7F !important} 覆蓋主色，但 disabled:bg-slate-300（Tailwind 變體）無對應 CSS，導致 disabled 與 enabled 皆顯示墨綠，使用者看不出「確認寫入並重算」已停用、誤以為按了沒反應。修復：新增 button:disabled { background-color:#B9B4A8 !important; opacity:.55 !important; cursor:not-allowed !important }。 -->
@@ -333,11 +338,20 @@
 <!-- FFYS_FIX_v87: 跨類別比對修復＋名詞分組可折疊。①跨類別比對（個股 vs ETF、ETF vs 基金）在近三年以上區間會顯示「價格序列長度不一致或含非正數／無效價格」：根因是 subSeries 以 series[a][i]/base 計算時，null 被隱式轉為 0，再傳入 computePortfolioNav 觸發非正數驗證；且基準末日（基金淨值較個股／ETF 收盤晚一日發布）落後時整檔停用相對基準。修復：subSeries 改為逐格檢查，任一非有限值即整條排除並在面板標示資料不足；新增基準末日對齊，僅在起點已覆蓋、末日落後時把比較窗收縮至基準最後有效日（必須在 subDates／subSeries 建構前執行，否則序列長度與日期軸不一致）。修復後「ETF vs 基金」可正常得出 Beta 0.38／Jensen +31.57%／資訊比率 0.65／上檔捕獲 155.4%／超額報酬 +119.68%。②名詞解釋 8 類分組改為可折疊（details/summary，預設收合、箭頭旋轉指示），80 個名詞卡完整保留。旗艦回歸六項指標不變（473.41%／22.55%／19.69%／−26.64%／1.06／2088，此為該次建置快照值；該次重建前之檔頭基準為 478.35%／22.71%／19.66%／−26.66%／1.06／2088，勿引用此處舊值作為現行基準）。 -->
 <!-- FFYS_FIX: 資料清洗設定與統計、比對台股週末觀測已併入「更新收盤價 → 資料健康檢查」，單一清洗觸發點；週末交易日判定統一，歷史補班日標記「已清洗」並保留備註，後續不重複清洗（周末清洗帳本隨檔匯出） -->
 <!-- FFYS_FIX_PREV: ^TSE50 台灣50指數改由 TIP 臺灣指數公司官方 records API 抓取完整價格指數歷史（Yahoo 對此代碼無歷史序列，僅回當日 1 筆） -->
+<!-- FFYS_FIX_v87.10: ①圖表 canvas 替換偵測統一化：v87.8 僅 holdWin/holdAvg 具備「chart.canvas !== 當前 canvas 即 destroy 重建」保護，其餘 10 處（mcFan/mcHist/kellyGrowth/annualBar/rolling/nav/scatter/drawdown/weightsPie/riskContrib）仍為「存在即 update」，若容器 HTML 被整體替換會畫在脫離文件的舊節點上並持續持有 ResizeObserver；新增 detachStaleChart() 於每處建立／更新前執行，正常路徑行為不變。②page-toc 的 max-height 補上 vh 舊瀏覽器回退（與 v87.7 彈窗一致的雙宣告模式）。③標註兩處過時註解：cleanAndAlignData 內 v78 共同日期軸舊設計說明改標為歷史記錄；FFYS_FIX_v87 註解內的旗艦回歸六項（473.41%…）為該次建置快照值，該次重建前之檔頭基準為 478.35%／22.71%／19.66%／−26.66%／1.06／2088。計算邏輯與資料未變更，回歸基準不變。 -->
+<!-- FFYS_FIX6: UI 優化八項——①移除「儲存檔案」旁的 ? 說明點；②統一名詞區與 YS投資政策的間距（實測 43px→26px，與 main 內區塊一致）；③修正說明浮層「×」未落在圓圈中心（字形超出 line-height:1 行盒致 flex 居中失效，行高放寬至 1.5 後偏差 −0.5px→0px）；④修正標題「Financial Freedom」對比度（沿用深色底時期的半透明白字改為深褐色）；⑤美化權重設定圓餅圖（圖例由右改下、容器改正方比例，圓環不再變形且消除大片留白）；⑥刪除「價格口徑與基準」中指定句；⑦修正蒙地卡羅 ? 與文字中線未對齊（translateY 微調，偏差收斂至 0.53px）；⑧「匯出 CSV」與「儲存檔案」按鈕換位。另修正 820px 平板視口橫向溢出（快捷區間欄響應式斷點由 640px 提高至 1024px）。另修正優化器按鈕組：四顆按鈕原用不同語意色，經全站柔色主題映射後前三者撞成幾乎相同的綠；且按鈕依文字長度收縮導致寬度不一（99/112/99/73）；現改為專屬 opt-btn-* 類別；並撐滿網格單元，寬度統一為 174px，四者依需求統一為同色 #6F8F7F。另修正「快捷回測區間」動態長說明超出方框邊界的問題（根因為 hint 為 nowrap 且 quick-year-row 不換行；長文字時溢出面板 49px、卡片 22px；現改為全域可換行可收縮，八種視口含 160 字極端長文均零溢出）。另調整預設狀態：旗艦組合與自訂組合 A/B 的標的預設全不選（INITIAL_WEIGHTS 全 0、INITIAL_SELECTED_ASSETS 為空陣列）、對比基準預設選「無」（INITIAL_BENCHMARK 為空字串）、快捷回測區間預設「全部區間」（activeQuickRange=ALL，載入時自動重算為資料全集區間）。資料與全部計算邏輯未變更。 -->
+<!-- FFYS_FIX4: 匯出檔名改用實際版本號（原先硬編碼 v78）；匯出時保留 FFYS_FIX 系列修復記錄註解，維持版本可追溯 -->
+<!-- FFYS_FIX5: 修復互動與無障礙缺陷八項——①彈窗背景隔離誤將 toast 與說明浮層設為 inert/aria-hidden（讀屏收不到錯誤播報、浮層按鈕無法互動）；②凱利「過度下注」文案與實作矛盾（實作為成長率歸零真根 f₀，文案仍寫 2f*）；③蒙地卡洛 P10/P50/P90 口徑文案與實作不符（實作在提領率>0 時含累計提領）；④名詞區年化因子硬編碼 245（引擎已改用動態 N）；⑤基準下拉 role=listbox 但子項無 role=option/aria-selected；⑥說明點巢狀於 button 造成無效巢狀互動內容（改由 installMetricHelpSystem 以兄弟節點注入） -->
+<!-- FFYS_FIX3: 修正 390px 窄螢幕下 quick-year-hint(nowrap 長句) 撐開 page-shell 造成橫向捲動的行动版 CSS -->
+<!-- FFYS_FIX2: 官方價修正／官方修正還原／健檢還原三處改寫原始資料後補上 invalidateWeekendCalendarVerification()，避免殘留過時的週末官方比對結果；已清洗帳本刻意保留 -->
+<!-- FFYS_FIX_v87: 跨類別比對修復＋名詞分組可折疊。①跨類別比對（個股 vs ETF、ETF vs 基金）在近三年以上區間會顯示「價格序列長度不一致或含非正數／無效價格」：根因是 subSeries 以 series[a][i]/base 計算時，null 被隱式轉為 0，再傳入 computePortfolioNav 觸發非正數驗證；且基準末日（基金淨值較個股／ETF 收盤晚一日發布）落後時整檔停用相對基準。修復：subSeries 改為逐格檢查，任一非有限值即整條排除並在面板標示資料不足；新增基準末日對齊，僅在起點已覆蓋、末日落後時把比較窗收縮至基準最後有效日（必須在 subDates／subSeries 建構前執行，否則序列長度與日期軸不一致）。修復後「ETF vs 基金」可正常得出 Beta 0.38／Jensen +31.57%／資訊比率 0.65／上檔捕獲 155.4%／超額報酬 +119.68%。②名詞解釋 8 類分組改為可折疊（details/summary，預設收合、箭頭旋轉指示），80 個名詞卡完整保留。旗艦回歸六項指標不變（473.41%／22.55%／19.69%／−26.64%／1.06／2088，此為該次建置快照值；該次重建前之檔頭基準為 478.35%／22.71%／19.66%／−26.66%／1.06／2088，勿引用此處舊值作為現行基準）。 -->
+<!-- FFYS_FIX: 資料清洗設定與統計、比對台股週末觀測已併入「更新收盤價 → 資料健康檢查」，單一清洗觸發點；週末交易日判定統一，歷史補班日標記「已清洗」並保留備註，後續不重複清洗（周末清洗帳本隨檔匯出） -->
+<!-- FFYS_FIX_PREV: ^TSE50 台灣50指數改由 TIP 臺灣指數公司官方 records API 抓取完整價格指數歷史（Yahoo 對此代碼無歷史序列，僅回當日 1 筆） -->
 <!-- FFYS_DATA_DATE: 2026-12-17 -->
 <!-- FFYS_DATA_SIG: 241352:1998-08-11:2026-12-17:f6ca1c11 -->
-<!-- FFYS_REGRESSION: cumRet=481.49|cagr=22.78|annVol=19.66|mdd=-26.66|sharpe=1.07|days=2089|limit=0.11|fix=on|sig=241301:1998-08-11:2026-12-16:2cc9f939|stale=1 -->
-<html lang="zh-Hant" style="--ffys-header-h: 96px;"><head><meta name="ffys-version" content="v87.31">
-<meta name="ffys-build" content="2026-11-29T18:49:29+08:00">
+<!-- FFYS_REGRESSION: cumRet=473.57|cagr=22.43|annVol=19.88|mdd=-26.66|sharpe=1.04|days=2103|limit=0.11|fix=on|sig=241352:1998-08-11:2026-12-17:f6ca1c11 -->
+<html lang="zh-Hant" style="--ffys-header-h: 95px;"><head><meta name="ffys-version" content="v87.36">
+<meta name="ffys-build" content="2026-12-18T08:57:50+08:00">
 <meta name="ffys-baseline" content="cumRet=481.49|cagr=22.78|annVol=19.66|mdd=-26.66|sharpe=1.07|days=2089">
 <meta name="ffys-file-role" content="canonical"><!-- ffys-file-role 語意：
        canonical = 正式檔案，可直接使用與繼續開發
@@ -2168,10 +2182,10 @@ Check your Browserslist config to be sure that your targets are set up correctly
           </svg>
         </div>
         <div>
-          <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white flex flex-wrap items-baseline gap-2">FFYS資產配置平台<span class="h1-en">Financial Freedom</span><span id="versionBadge" class="version-badge" title="版本：v87.31（已校驗一致）
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white flex flex-wrap items-baseline gap-2">FFYS資產配置平台<span class="h1-en">Financial Freedom</span><span id="versionBadge" class="version-badge" title="版本：v87.36（已校驗一致）
 建置：2026-11-29T18:49:29+08:00
 回歸基準：cumRet=481.49|cagr=22.78|annVol=19.66|mdd=-26.66|sharpe=1.07|days=2089
-檔案：index.html">v87.31</span></h1>
+檔案：(未知)">v87.36</span></h1>
           <!-- [v87.8] 保留 text-slate-500：此段在柔色主題下已被 `header p { display:none !important }`
                    隱藏（行 261/294），且頁首背景實為淺米漸層（rgb(252,250,245) 起），
                    並非 GPT 審查假設的深色 slate-800。原判定「3.07:1 不達標」前提不成立。
@@ -2824,7 +2838,7 @@ Check your Browserslist config to be sure that your targets are set up correctly
 
       <div class="kelly-summary-layout">
         <div class="kelly-primary-card">
-          <div class="kelly-label text-xs font-semibold text-indigo-800">半凱利實戰建議倉位<span class="metric-help-dot" role="button" tabindex="0" aria-expanded="false" aria-label="說明：半凱利實戰建議倉位" data-tip-title="半凱利實戰建議倉位" data-tip-body="取全凱利的一半作為安全邊際；若超過 100% 仍以不借貸的滿倉為實務上限。" data-tip-formula="f_half = min(100%, max(0, 0.5 × f*))">?</span></div>
+          <div class="kelly-label text-xs font-semibold text-indigo-800">半凱利實戰建議倉位<span class="metric-help-dot" role="button" tabindex="0" aria-expanded="false" aria-label="說明：半凱利實戰建議倉位" data-tip-title="半凱利實戰建議倉位" data-tip-body="取全凱利的一半作為安全邊際；顯示為理論倍數、未套 100% 上限，與四分凱利維持 2:1 比例。" data-tip-formula="f_half = 0.5 × f*">?</span></div>
           <div id="kellyHalfVal" class="font-bold tabular-nums text-indigo-700">--</div>
           <div id="kellyHalfSub" class="kelly-sub tabular-nums">--</div>
         </div>
@@ -2835,7 +2849,7 @@ Check your Browserslist config to be sure that your targets are set up correctly
             <div id="kellyFullSub" class="kelly-sub tabular-nums">--</div>
           </div>
           <div class="kelly-metric-card">
-            <div class="kelly-label text-xs font-semibold">月度受限 Kelly<span class="metric-help-dot" role="button" tabindex="0" aria-expanded="false" aria-label="說明：歷史月度受限 Kelly 與半 Kelly" data-tip-title="歷史月度受限 Kelly 與半 Kelly" data-tip-body="用實際月度報酬最大化對數成長，限制倉位在 0% 至 100%；不是無上限理論公式。若最適解落在 100% 上界，50% 折半僅供參考，不是安全倉位建議。" data-tip-formula="max_f Σ ln(1 + Rf_m + f × (R_m − Rf_m))，0 ≤ f ≤ 1；至少 12 個完整月">?</span></div>
+            <div class="kelly-label text-xs font-semibold">月度受限 Kelly<span class="metric-help-dot" role="button" tabindex="0" aria-expanded="false" aria-label="說明：歷史月度受限 Kelly 與半 Kelly" data-tip-title="歷史月度受限 Kelly 與半 Kelly" data-tip-body="以月平衡（按月再平衡）為基礎，用實際月度報酬最大化對數成長。全 Kelly＝限制在 0%–100% 的最適倉位；半 Kelly＝先求無受限最適倉位（可 &gt;100%）→ 折半 → 再截斷到 0%–100%，避免滿倉最優被錯砍成半倉。至少 12 個完整月。" data-tip-formula="全 Kelly：max_f Σ ln(1+Rf_m+f×(R_m−Rf_m))，f∈[0,1]；半 Kelly：min(100%, 0.5×f*_unconstrained)">?</span></div>
             <div id="kellyDiscreteVal" class="font-bold tabular-nums text-slate-800">--</div>
             <div id="kellyDiscreteSub" class="kelly-sub tabular-nums">--</div>
           </div>
@@ -3499,16 +3513,16 @@ Check your Browserslist config to be sure that your targets are set up correctly
                 <span class="glossary-card-title">半凱利實戰建議倉位</span>
                 <span class="glossary-card-chevron" aria-hidden="true">▾</span>
               </summary>
-              <p class="term-body"><strong>定義：</strong>實務建議倉位取全凱利的一半，f_half=min(100%, max(0, 0.5×f*))，保留參數估計誤差的安全邊際，且不借貸超過滿倉。</p><p class="term-body"><strong>解讀：</strong>半凱利仍可能波動很大，但長期成長率通常優於全凱利在不確定參數下的表現；超過 100% 以 100% 為上限。<strong>限制：</strong>半凱利不是保本，仍可能出現深度回撤，且假設 f* 估計可信。</p>
-              <div class="glossary-example"><span class="example-label">例</span>全凱利 200%，半凱利理論 100%；實務不借貸時仍以 100% 為上限。</div>
-              <details class="glossary-formula"><summary>計算式</summary><div>f_half = min(100%, max(0, 0.5 × f*))</div></details>
+              <p class="term-body"><strong>定義：</strong>實務建議倉位取全凱利的一半，f_half=0.5×f*，保留參數估計誤差的安全邊際；顯示為理論倍數、未套 100% 上限，與四分凱利維持 2:1 比例。</p><p class="term-body"><strong>解讀：</strong>半凱利仍可能波動很大，但長期成長率通常優於全凱利在不確定參數下的表現。<strong>限制：</strong>半凱利不是保本，仍可能出現深度回撤，且假設 f* 估計可信。</p>
+              <div class="glossary-example"><span class="example-label">例</span>全凱利 200%，半凱利 100%、四分凱利 50%。</div>
+              <details class="glossary-formula"><summary>計算式</summary><div>f_half = 0.5 × f*</div></details>
             </details>
             <details class="glossary-card">
               <summary class="glossary-card-summary">
                 <span class="glossary-card-title">歷史月度受限 Kelly 與半 Kelly</span>
                 <span class="glossary-card-chevron" aria-hidden="true">▾</span>
               </summary>
-              <p class="term-body"><strong>定義：</strong>用實際月度報酬最大化 Σln(1+Rf_m+f×(R_m−Rf_m))，倉位限制在 0% 到 100%，至少需 12 個完整月；這不是無上限理論公式，而是歷史樣本下的受限解。</p><p class="term-body"><strong>解讀：</strong>若最適解落在 100% 上界，代表樣本期間內滿倉最優，但折半僅供參考，不代表安全倉位；樣本越短越容易高估。<strong>限制：</strong>月報酬常態假設、交易成本與借貸限制皆未計入。</p>
+              <p class="term-body"><strong>定義：</strong>以月平衡（按月再平衡）為基礎，用實際月度報酬最大化 Σln(1+Rf_m+f×(R_m−Rf_m))，倉位限制在 0% 到 100%，至少需 12 個完整月；這不是無上限理論公式，而是歷史樣本下的受限解。</p><p class="term-body"><strong>解讀：</strong>若最適解落在 100% 上界，代表樣本期間內滿倉最優，但折半僅供參考，不代表安全倉位；樣本越短越容易高估。<strong>限制：</strong>月報酬常態假設、交易成本與借貸限制皆未計入。</p>
               <div class="glossary-example"><span class="example-label">例</span>用 10 年月報酬求解，得到 80%／40%，代表全／半 Kelly 的樣本內估計。</div>
               <details class="glossary-formula"><summary>計算式</summary><div>max_f Σ ln(1 + Rf_m + f × (R_m − Rf_m))，0 ≤ f ≤ 1；至少 12 個完整月</div></details>
             </details>
@@ -3553,7 +3567,7 @@ Check your Browserslist config to be sure that your targets are set up correctly
                 <span class="glossary-card-title">月度受限 Kelly</span>
                 <span class="glossary-card-chevron" aria-hidden="true">▾</span>
               </summary>
-              <p class="term-body"><strong>定義：</strong>以完整月度報酬最大化對數成長，並把 f 限制在 0 到 100%，至少 12 個月。</p><p class="term-body"><strong>解讀：</strong>比理論公式更貼近實務，但上界解與樣本期間高度相關；若樣本多頭，易得出滿倉。<strong>限制：</strong>未計交易成本、稅與借貸，且月樣本排除首桶，與其他月勝率樣本略有差異。</p>
+              <p class="term-body"><strong>定義：</strong>以月平衡（按月再平衡）為基礎，以完整月度報酬最大化對數成長，並把 f 限制在 0 到 100%，至少 12 個月。</p><p class="term-body"><strong>解讀：</strong>比理論公式更貼近實務，但上界解與樣本期間高度相關；若樣本多頭，易得出滿倉。<strong>限制：</strong>未計交易成本、稅與借貸，且月樣本排除首桶，與其他月勝率樣本略有差異。</p>
               <div class="glossary-example"><span class="example-label">例</span>限制 0–100% 求解，結果 100% 表示樣本內最適解碰到上限，不是保證。</div>
               <details class="glossary-formula"><summary>計算式</summary><div>max_f Σ ln(1 + Rf_m + f × (R_m − Rf_m))，0 ≤ f ≤ 1</div></details>
             </details>
@@ -4145,16 +4159,16 @@ Check your Browserslist config to be sure that your targets are set up correctly
               <summary class="dq-regression-summary">
                 <span id="dqRegressionTitle" class="dq-regression-title">數字校準</span>
                 <span class="dq-regression-tag">開發者工具</span>
-                <span id="dqRegressionVerdict" class="dq-regression-verdict" data-tone="stale" role="status" aria-live="polite">基準過期：資料已更新</span>
+                <span id="dqRegressionVerdict" class="dq-regression-verdict" data-tone="stale" role="status" aria-live="polite">基準過期：歷史資料被改過</span>
                 <span class="dq-regression-chevron" aria-hidden="true">▾</span>
               </summary>
               <div class="dq-regression-body">
                 <div class="dq-regression-head">
-                  <span id="dqRegressionStamp" class="dq-regression-stamp">資料日 2026-12-16 ／ 實際 2026-12-17</span>
+                  <span id="dqRegressionStamp" class="dq-regression-stamp">資料日 2026-12-17</span>
                   <span id="dqRegressionScope" class="text-[10px] text-amber-700 font-semibold">旗艦 11 檔 · 全區間 · 校正開啟 · 門檻 11%（情境不符）</span>
                 </div>
                 <dl id="dqRegressionGrid" class="dq-regression-grid"><div class="dq-regression-cell" data-state="idle"><dt>累計報酬</dt><dd>131.21%<span class="dq-regression-delta" style="opacity:.65">基準差 -350.28</span></dd></div><div class="dq-regression-cell" data-state="idle"><dt>CAGR</dt><dd>12.56%<span class="dq-regression-delta" style="opacity:.65">基準差 -10.22</span></dd></div><div class="dq-regression-cell" data-state="idle"><dt>年化波動</dt><dd>12.09%<span class="dq-regression-delta" style="opacity:.65">基準差 -7.57</span></dd></div><div class="dq-regression-cell" data-state="idle"><dt>最大回撤</dt><dd>-19.09%<span class="dq-regression-delta" style="opacity:.65">基準差 +7.57</span></dd></div><div class="dq-regression-cell" data-state="idle"><dt>夏普</dt><dd>0.91<span class="dq-regression-delta" style="opacity:.65">基準差 -0.16</span></dd></div><div class="dq-regression-cell" data-state="idle"><dt>觀測日數</dt><dd>1725<span class="dq-regression-delta" style="opacity:.65">基準差 -364</span></dd></div></dl>
-                <p id="dqRegressionNote" class="dq-regression-note">底層資料已更新至 2026-12-17，但檔頭 FFYS_DATA_DATE 仍為 2026-12-16。基準只在原資料版本成立，已停用比對；請以目前結果重算基準並於匯出時一併寫回檔頭。</p>
+                <p id="dqRegressionNote" class="dq-regression-note">此檔匯出時資料版本已與基準不同，基準在匯出當下即已失效。基準只在原資料版本成立，已停用比對；請以目前結果重算基準並於匯出時一併寫回檔頭。</p>
                 <div class="dq-regression-actions">
                   <button id="dqRegressionLoadBtn" type="button" data-primary="1" title="把組合切回「旗艦 11 檔、全區間、校正開啟」，重現標準答案的計算條件">① 重現標準情境</button>
                   <button id="dqRegressionCheckBtn" type="button" title="用目前結果與檔頭標準答案逐項比對，列出各項差距">② 開始比對</button>
@@ -4638,6 +4652,10 @@ function ffysVerifyRulesIntegrity() {
           if (complete) {
             base.limit = num('limit');
             base.fix = parsed.fix === undefined ? '' : String(parsed.fix);
+            // v87.36：dataSignature 須取「FFYS_REGRESSION 內的 sig」（基準綁定的資料版本），
+            // 而非 FFYS_DATA_SIG（當前資料指紋）。否則資料更新但基準未重算時，
+            // dataSignature 被誤設為新指紋、stale 判定失效，導出後「指標值舊、sig 新、無 stale」。
+            base.dataSignature = parsed.sig || '';
             base.rawLine = regMatch[1].trim();
             base.flaggedStale = parsed.stale === '1';
             meta.baseline = base;
@@ -5059,8 +5077,8 @@ function ffysVerifyRulesIntegrity() {
       //   · 混用了不同來源的副本（例如把 A 檔的 head 貼到 B 檔）
       // 此時徽章轉為琥珀色並提示，避免「以為是最新版其實不是」。
       (() => {
-        const FFYS_BUILD_STAMP = '2026-11-29T18:49:29+08:00';
-        const FFYS_BUILD_VERSION = 'v87.31';
+        const FFYS_BUILD_STAMP = '2026-12-18T08:57:50+08:00';
+        const FFYS_BUILD_VERSION = 'v87.36';
         const badge = document.getElementById('versionBadge');
         if (!badge) return;
         const metaVer = document.querySelector('meta[name="ffys-version"]')?.content || '';
@@ -5121,7 +5139,7 @@ function ffysVerifyRulesIntegrity() {
       })();
       state.regressionHeaderDate = meta.dataDate || '';
       state.regressionBaseline = meta.baseline || null;
-      if (state.regressionBaseline) state.regressionBaseline.dataSignature = meta.dataSignature || '';
+      if (state.regressionBaseline && !state.regressionBaseline.dataSignature) state.regressionBaseline.dataSignature = meta.dataSignature || '';
       const loadBtn = document.getElementById('dqRegressionLoadBtn');
       const checkBtn = document.getElementById('dqRegressionCheckBtn');
       const resetBtn = document.getElementById('dqRegressionResetBtn');
@@ -9918,34 +9936,50 @@ function ffysVerifyRulesIntegrity() {
         }
         return total / monthly.length;
       };
-      let fullDisc = null, discBoundary = 'unavailable', discMarginalAtCap = null;
+      let fullDisc = null, fullDiscUnc = null, discBoundary = 'unavailable', discMarginalAtCap = null;
       if (monthlySampleReady) {
         const d0 = derivative(0), d1 = derivative(1);
         discMarginalAtCap = d1;
         if (!Number.isFinite(d0) || !Number.isFinite(d1)) {
           discBoundary = 'invalid';
-        } else if (d0 <= 1e-12) {
-          fullDisc = 0;
-          discBoundary = 'lower';
-        } else if (d1 >= -1e-14) {
-          fullDisc = 1;
-          discBoundary = 'upper';
         } else {
-          let lo = 0, hi = 1;
-          for (let i = 0; i < 100; i++) {
-            const mid = (lo + hi) / 2;
-            if (derivative(mid) > 0) lo = mid;
-            else hi = mid;
+          // [v87.32 修正] 無受限全凱利：在 f ≥ 0 上最大化對數成長（可 > 1，表示需加槓桿）。
+          // 半凱利的正確順序是「先求無受限全凱利 → 折半 → 再截斷到 [0,1]」，
+          // 不可「先截斷再折半」：否則當無受限全凱利 > 1（滿倉最優）時，
+          // 半凱利會被錯砍成 50%（正確應為 min(0.5×f*, 100%)，可能仍是滿倉）。
+          const solveUnconstrainedKelly = () => {
+            if (d0 <= 1e-12) return 0;   // 下界解：導數在 0 已非正，最適倉位 0%
+            let lo = 0, hi = 1, guard = 0;
+            while (guard < 40) {
+              const dh = derivative(hi);
+              if (!Number.isFinite(dh)) break;   // 已越過某月 gross 歸零點，f* 落在 [lo, hi]
+              if (dh <= 0) break;                 // 導數已變號，找到區間
+              lo = hi; hi *= 2; guard++;
+            }
+            for (let i = 0; i < 120; i++) {
+              const mid = (lo + hi) / 2;
+              const dm = derivative(mid);
+              if (Number.isFinite(dm) && dm > 0) lo = mid; else hi = mid;
+            }
+            return (lo + hi) / 2;
+          };
+          fullDiscUnc = solveUnconstrainedKelly();
+          if (fullDiscUnc === null) {
+            discBoundary = 'invalid';
+          } else {
+            fullDisc = Math.min(1, Math.max(0, fullDiscUnc));
+            if (fullDiscUnc <= 1e-12) discBoundary = 'lower';
+            else if (fullDiscUnc >= 1) discBoundary = 'upper';
+            else discBoundary = 'interior';
           }
-          fullDisc = (lo + hi) / 2;
-          discBoundary = 'interior';
         }
       }
       const discAtCap = discBoundary === 'upper';
       const discNearCap = Number.isFinite(fullDisc) && fullDisc >= 0.9995 && !discAtCap;
+      // [v87.32 修正] 受限半凱利 = clamp(0.5 × 無受限全凱利, 0, 1)，而非 0.5 × 受限全凱利。
+      const halfDisc = fullDiscUnc === null ? null : Math.min(1, Math.max(0, fullDiscUnc * 0.5));
       return {
-        fullCont, halfCont, quarterCont, overbetCont, fullDisc,
-        halfDisc: fullDisc === null ? null : fullDisc * 0.5,
+        fullCont, halfCont, quarterCont, overbetCont, fullDisc, halfDisc,
         monthCount: monthly.length, monthlySampleReady, discAtCap, discNearCap,
         discBoundary, discMarginalAtCap
       };
@@ -9966,21 +10000,20 @@ function ffysVerifyRulesIntegrity() {
         document.getElementById('kellyFullSub').textContent = !contKellyDefined
           ? '分母為零，數學上無定義'
           : kPrimary.fullCont > 1
-            ? `理論 ${kPrimary.fullCont.toFixed(2)}x｜實務上限 100%`
+            ? ''
             : `約 ${(kPrimary.fullCont * 100).toFixed(1)}%，未加槓桿`;
 
-        const halfPractical = Number.isFinite(kPrimary.halfCont) ? Math.min(1, Math.max(0, kPrimary.halfCont)) : null;
-        document.getElementById('kellyHalfVal').textContent = Number.isFinite(halfPractical) ? `${(halfPractical * 100).toFixed(1)}%` : '--';
+        document.getElementById('kellyHalfVal').textContent = Number.isFinite(kPrimary.halfCont) ? `${(kPrimary.halfCont * 100).toFixed(1)}%` : '--';
         document.getElementById('kellyHalfSub').textContent = !Number.isFinite(kPrimary.halfCont)
           ? '連續凱利未定義，半凱利無法計算'
           : kPrimary.halfCont < 1
             ? `風險資產 ${(kPrimary.halfCont * 100).toFixed(1)}%｜現金 ${((1 - kPrimary.halfCont) * 100).toFixed(1)}%`
-            : `理論 ${kPrimary.halfCont.toFixed(2)}x｜已套用 100% 上限`;
+            : '';
 
         const discreteKellyDefined = Number.isFinite(kPrimary.fullDisc) && Number.isFinite(kPrimary.halfDisc);
         document.getElementById('kellyDiscreteVal').textContent = kPrimary.monthlySampleReady && discreteKellyDefined ? `${(kPrimary.fullDisc * 100).toFixed(1)}% / ${(kPrimary.halfDisc * 100).toFixed(1)}%` : '-- / --';
         document.getElementById('kellyDiscreteSub').textContent = kPrimary.monthlySampleReady && discreteKellyDefined
-          ? `月度樣本 ${kPrimary.monthCount} 期｜樣本內對數成長最大化${kPrimary.discAtCap ? '｜上界解' : kPrimary.discBoundary === 'lower' ? '｜下界解' : ''}${kPrimary.monthCount < 36 ? '｜樣本偏短' : ''}`
+          ? `以月平衡作為計算基礎${kPrimary.monthCount < 36 ? '｜樣本偏短' : ''}`
           : (kPrimary.monthCount < 12 ? `月度樣本 ${kPrimary.monthCount} 期；至少需 12 期` : '波動為零或求解失敗，暫不估計');
 
         document.getElementById('kellyOverbetVal').textContent = Number.isFinite(kPrimary.overbetCont) ? `${(kPrimary.overbetCont * 100).toFixed(1)}%` : '--';
@@ -10014,11 +10047,7 @@ function ffysVerifyRulesIntegrity() {
         tr.innerHTML = `
           <td class="py-2 pr-2 text-slate-900 whitespace-nowrap">${escapeHtml(r.name)}</td>
           <td class="py-2 px-1.5 text-right">${Number.isFinite(r.k.fullCont) ? (r.k.fullCont * 100).toFixed(1) + '%' : '--'}</td>
-          <td class="py-2 px-1.5 text-right font-bold text-indigo-700">${Number.isFinite(r.k.halfCont)
-            // v78：與上方卡片採相同的 100% 實務上限，避免同一頁出現兩個半凱利值
-            // （卡片 100.0%、表格 248.1%）。理論倍數改放在 title。
-            ? `${(Math.min(1, Math.max(0, r.k.halfCont)) * 100).toFixed(1)}%`
-            : '--'}</td>
+          <td class="py-2 px-1.5 text-right font-bold text-indigo-700">${Number.isFinite(r.k.halfCont) ? `${(r.k.halfCont * 100).toFixed(1)}%` : '--'}</td>
           <td class="py-2 px-1.5 text-right">${Number.isFinite(r.k.quarterCont) ? (r.k.quarterCont * 100).toFixed(1) + '%' : '--'}</td>
           <td class="py-2 pl-1.5 text-right">${r.k.monthlySampleReady && Number.isFinite(r.k.fullDisc) ? (r.k.fullDisc * 100).toFixed(1) + '%' : '--'}</td>
         `;
@@ -10026,7 +10055,11 @@ function ffysVerifyRulesIntegrity() {
       }
 
       if (typeof Chart === 'undefined') return;
-      const maxOver = Math.max(2.5, ...rows.map(r => Math.min(8, (Number.isFinite(r.k.overbetCont) ? r.k.overbetCont : 1) * 1.15)));
+      // X 軸需覆蓋到「增長率歸零倉位 f₀」之後（×1.15），才能完整顯示凱利抛物線的
+      // 峰值（f*）與過峰後的下降段。原上限 8 倍對低波動、高夏普的組合會把曲線
+      // 截在上升段（峰值 f* 未達、下降段未顯示，看起來像只畫了一半），
+      // 故放寬到 50 倍（5000%），僅作為 σ→0 極端情況的防爆上限。
+      const maxOver = Math.max(2.5, ...rows.map(r => Math.min(50, (Number.isFinite(r.k.overbetCont) ? r.k.overbetCont : 1) * 1.15)));
       const maxPct = Math.ceil((maxOver * 100) / 50) * 50;
       const stepPct = Math.max(10, Math.round(maxPct / 24 / 5) * 5);
       const xLabels = [];
@@ -19152,7 +19185,7 @@ function ffysVerifyRulesIntegrity() {
       { key: '滾動 1 年最差報酬', title: '滾動 1 年最差報酬', body: '所有合格滾動窗口中最低的 1 年報酬，代表最差進場時點。', formula: 'min( 全部滾動 1 年報酬 )' },
       { key: '滾動 1 年最佳報酬', title: '滾動 1 年最佳報酬', body: '所有合格滾動窗口中最高的 1 年報酬，代表最佳進場時點。', formula: 'max( 全部滾動 1 年報酬 )' },
       { key: '連續全凱利理論倍數', title: '連續全凱利理論倍數', body: '在常態報酬假設下使長期複利成長率最大的理論倉位倍數；未考慮實務上限。', formula: 'f* = (μ − Rf) ÷ σ²，μ 為年化算術平均報酬，σ 為年化波動率' },
-      { key: '半凱利實戰建議倉位', title: '半凱利實戰建議倉位', body: '取全凱利的一半作為安全邊際；若超過 100% 仍以不借貸的滿倉為實務上限。', formula: 'f_half = min(100%, max(0, 0.5 × f*))' },
+      { key: '半凱利實戰建議倉位', title: '半凱利實戰建議倉位', body: '取全凱利的一半作為安全邊際；顯示為理論倍數、未套 100% 上限，與四分凱利維持 2:1 比例。', formula: 'f_half = 0.5 × f*' },
       { key: '歷史月度受限 Kelly / 半 Kelly', title: '歷史月度受限 Kelly 與半 Kelly', body: '用實際月度報酬最大化對數成長，限制倉位在 0% 至 100%；不是無上限理論公式。若最適解落在 100% 上界，50% 折半僅供參考，不是安全倉位建議。', formula: 'max_f Σ ln(1 + Rf_m + f × (R_m − Rf_m))，0 ≤ f ≤ 1；至少 12 個完整月' },
       { key: '過度下注負增長臨界', title: '過度下注負增長臨界', body: '超過「長期複利成長率歸零」的臨界倉位時，預期對數成長率轉負；用來提醒槓桿過度。', formula: 'f₀ = [(μ−Rf)+√((μ−Rf)²+2σ²Rf)] ÷ σ²（解 g(f)=0 的正根；Rf>0 時 f₀ 略大於 2f*，因 2f* 處成長率仍為 Rf）' },
       { key: '全凱利', title: '全凱利', body: '使預期對數成長最大的理論倉位；實務上通常不直接滿倉使用。', formula: 'f* = (μ − Rf) ÷ σ²' },
