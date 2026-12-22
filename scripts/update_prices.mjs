@@ -35,6 +35,11 @@ try {
   await page.goto(pageUrl, { waitUntil: 'domcontentloaded', timeout: 120_000 });
   await page.waitForSelector('#openPriceUpdateBtn', { state: 'visible', timeout: 60_000 });
 
+  const initialLatestDate = await page.locator('#latestDataDateBadge').textContent().catch(() => '');
+  if (initialLatestDate) {
+    console.log(`[更新前] ${initialLatestDate.trim()}`);
+  }
+
   // 1. 打开「更新收盤價」弹窗
   await page.click('#openPriceUpdateBtn');
   await page.waitForSelector('#priceModal', { state: 'visible', timeout: 30_000 });
@@ -87,6 +92,14 @@ try {
     console.log('本次无新增可写入数据，关闭弹窗。');
     await page.click('#closePriceModalBtn');
     await page.waitForSelector('#priceModal', { state: 'hidden', timeout: 30_000 });
+  }
+
+  // 输出写入后的最新日期日志
+  const applyStatus = await page.locator('#priceStatus').textContent().catch(() => '');
+  const updatedLatestDate = await page.locator('#latestDataDateBadge').textContent().catch(() => '');
+  console.log(`[更新后] ${(updatedLatestDate || '未读取到最新日期徽章').trim()}`);
+  if (applyStatus && applyStatus.trim()) {
+    console.log(`[写入摘要] ${applyStatus.trim()}`);
   }
 
   // 4. 触发「儲存檔案」并覆盖原 index.html
