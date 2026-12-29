@@ -81,6 +81,45 @@ try {
     throw new Error(`抓取超过 20 分钟仍未完成，最后状态: ${lastStatus}`);
   }
 
+  // 打印抓取失败的标的与落后于整体最新日期的标的
+  const diagnostics = await page.evaluate(() => {
+    const rows = Array.isArray(window.priceRows)
+      ? window.priceRows
+      : (typeof priceRows !== 'undefined' && Array.isArray(priceRows) ? priceRows : []);
+    const failed = [];
+    let maxDate = '';
+    const okDates = [];
+    for (const r of rows) {
+      if (r?.result?.ok && r.result.date) {
+        if (r.result.date > maxDate) maxDate = r.result.date;
+        okDates.push({ asset: r.asset, code: r.code, date: r.result.date });
+      } else {
+        failed.push({
+          asset: r?.asset || '未知标的',
+          code: r?.code || '',
+          error: r?.result?.error || '抓取失败',
+        });
+      }
+    }
+    const lagging = okDates
+      .filter((x) => maxDate && x.date < maxDate)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    return { maxDate, failed, lagging };
+  }).catch(() => ({ maxDate: '', failed: [], lagging: [] }));
+
+  if (diagnostics.failed.length > 0) {
+    console.log(`[失败明细] 共 ${diagnostics.failed.length} 档失败:`);
+    for (const f of diagnostics.failed) {
+      console.log(`  - ${f.asset} (${f.code}): ${f.error}`);
+    }
+  }
+  if (diagnostics.lagging.length > 0) {
+    console.log(`[日期落后] 整体最新交易日为 ${diagnostics.maxDate}，以下 ${diagnostics.lagging.length} 档日期落后:`);
+    for (const l of diagnostics.lagging.slice(0, 15)) {
+      console.log(`  - ${l.asset} (${l.code}): 停留在 ${l.date}`);
+    }
+  }
+
   // 3. 若有可写入的数据，点击「確認寫入並重算」并等待健康检查与弹窗关闭
   const applyBtn = page.locator('#applyPricesBtn');
   if (await applyBtn.isEnabled()) {
